@@ -14,31 +14,44 @@ a field it did not understand.
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-import app.agent.tools as tools
+import app.edgar_research.agent.tools as tools
+import app.edgar_research.api as api
 import app.main as main
-
+import app.trading.interface.api as trading_api
 
 # ---------------------------------------------------------------------------
 # A field the server does not understand is a 422, not a shrug
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("model,good", [
-    ("AskRequest", {"question": "q"}),
-    ("ExtractRequest", {"ticker": "FIG", "fiscal_period": "FY2025",
-                        "filing_type": "10-K", "filed_date": "2026-02-18"}),
-    ("NewsAssessRequest", {"ticker": "FIG", "headline": "h"}),
-    ("IngestRequest", {"ticker": "FIG"}),
-    ("LatestFilingsRequest", {"ticker": "FIG"}),
-    ("TradingAnalysisRequest", {"ticker": "FIG"}),
-])
-def test_every_request_model_rejects_an_unknown_field(model, good):
-    cls = getattr(main, model)
-    cls(**good)                                  # the happy path still works
+
+@pytest.mark.parametrize(
+    "module,model,good",
+    [
+        (api, "AskRequest", {"question": "q"}),
+        (
+            api,
+            "ExtractRequest",
+            {
+                "ticker": "FIG",
+                "fiscal_period": "FY2025",
+                "filing_type": "10-K",
+                "filed_date": "2026-02-18",
+            },
+        ),
+        (api, "IngestRequest", {"ticker": "FIG"}),
+        (api, "LatestFilingsRequest", {"ticker": "FIG"}),
+        (trading_api, "TradingAnalysisRequest", {"ticker": "FIG"}),
+    ],
+)
+def test_every_request_model_rejects_an_unknown_field(module, model, good):
+    cls = getattr(module, model)
+    cls(**good)  # the happy path still works
     with pytest.raises(ValidationError):
         cls(**good, no_such_field="x")
 
@@ -46,10 +59,10 @@ def test_every_request_model_rejects_an_unknown_field(model, good):
 def test_the_exact_field_that_was_silently_dropped():
     """A stale server had no `filed_before` on this model, took the request
     anyway, and threw the bound away."""
-    ok = main.LatestFilingsRequest(ticker="FIG", filed_before="2026-03-01")
-    assert ok.filed_before.isoformat() == "2026-03-01"
+    ok = api.LatestFilingsRequest.model_validate({"ticker": "FIG", "filed_before": "2026-03-01"})
+    assert ok.filed_before == date(2026, 3, 1)
     with pytest.raises(ValidationError) as exc:
-        main.LatestFilingsRequest(ticker="FIG", filed_befor="2026-03-01")
+        api.LatestFilingsRequest.model_validate({"ticker": "FIG", "filed_befor": "2026-03-01"})
     assert "filed_befor" in str(exc.value)
 
 
@@ -57,9 +70,10 @@ def test_the_exact_field_that_was_silently_dropped():
 # The server says what it is running
 # ---------------------------------------------------------------------------
 
+
 def test_health_reports_the_running_commit():
-    with TestClient(main.app) as client:
-        body = client.get("/health").json()
+    # No `with`: the lifespan would open the database pool, which /health never uses.
+    body = TestClient(main.app).get("/health").json()
     assert body["status"] == "ok"
     assert "commit" in body and "dirty" in body
 
@@ -70,7 +84,7 @@ def test_the_commit_is_snapshotted_at_import_not_recomputed():
     exactly the comparison that needs to be able to fail."""
     import inspect
 
-    from app.infrastructure import build_info as bi
+    from app.edgar_research.infrastructure import build_info as bi
 
     source = inspect.getsource(bi)
     assert "COMMIT: str | None = _head()" in source
@@ -78,16 +92,17 @@ def test_the_commit_is_snapshotted_at_import_not_recomputed():
 
 
 def test_git_being_unavailable_is_not_an_error(monkeypatch):
-    from app.infrastructure import build_info as bi
+    from app.edgar_research.infrastructure import build_info as bi
 
     monkeypatch.setattr(bi, "_git", lambda *a: None)
     assert bi._head() is None
-    assert bi.working_tree_matches()[0] is True      # nothing to compare
+    assert bi.working_tree_matches()[0] is True  # nothing to compare
 
 
 # ---------------------------------------------------------------------------
 # The client notices
 # ---------------------------------------------------------------------------
+
 
 class _Resp:
     def __init__(self, payload, status=200):
@@ -116,7 +131,7 @@ def _reset():
 
 @pytest.mark.anyio
 async def test_a_mismatched_server_is_called_out(monkeypatch, caplog):
-    monkeypatch.setattr("app.infrastructure.build_info.COMMIT", "aaaaaaa")
+    monkeypatch.setattr("app.edgar_research.infrastructure.build_info.COMMIT", "aaaaaaa")
     with caplog.at_level(logging.WARNING, logger=tools.logger.name):
         await tools._warn_if_server_is_stale(_Http(_Resp({"commit": "bbbbbbb"})))
     assert "running bbbbbbb" in caplog.text and "aaaaaaa" in caplog.text
@@ -133,7 +148,7 @@ async def test_a_server_with_no_health_endpoint_is_called_out(monkeypatch, caplo
 
 @pytest.mark.anyio
 async def test_a_matching_server_is_silent(monkeypatch, caplog):
-    monkeypatch.setattr("app.infrastructure.build_info.COMMIT", "aaaaaaa")
+    monkeypatch.setattr("app.edgar_research.infrastructure.build_info.COMMIT", "aaaaaaa")
     with caplog.at_level(logging.WARNING, logger=tools.logger.name):
         await tools._warn_if_server_is_stale(_Http(_Resp({"commit": "aaaaaaa"})))
     assert caplog.text == ""
@@ -149,7 +164,7 @@ async def test_the_check_runs_once_per_process_not_per_tool_call(monkeypatch):
             calls.append(url)
             return _Resp({"commit": "aaaaaaa"})
 
-    monkeypatch.setattr("app.infrastructure.build_info.COMMIT", "aaaaaaa")
+    monkeypatch.setattr("app.edgar_research.infrastructure.build_info.COMMIT", "aaaaaaa")
     http = _Counting(None)
     for _ in range(5):
         await tools._warn_if_server_is_stale(http)

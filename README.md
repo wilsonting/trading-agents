@@ -2,18 +2,18 @@
 
 Two systems in one repository, joined at a single seam.
 
-**An EDGAR RAG pipeline** (`app/`, everything outside `app/agent/trading/`) downloads SEC
+**An EDGAR RAG pipeline** (`app/`, everything outside `app/trading/`) downloads SEC
 filings (10-K, 10-Q, 8-K, 20-F), parses them into sections, chunks them, embeds the chunks
 into Postgres + pgvector, and answers questions about them with citations that are checked
 back against the source text.
 
-**A multi-agent trading pipeline** (`app/agent/trading/`) takes one ticker and one analysis
+**A multi-agent trading pipeline** (`app/trading/`) takes one ticker and one analysis
 date and produces a decision memo: a bull case, a bear case, a risk ledger, a verdict
 (buy / sell / hold / unresolved), and an explicit list of what the run could *not* see.
 
 The seam is the Fundamentals Analyst. It is not a new agent — it is a thin wrapper
-(`app/agent/trading/infrastructure/fundamentals_port.py`) around the EDGAR research agent
-that already existed, calling the same path as `python -m app.agent.researcher TICKER`.
+(`app/trading/infrastructure/fundamentals_port.py`) around the EDGAR research agent
+that already existed, calling the same path as `python -m app.edgar_research.agent.researcher TICKER`.
 
 About 16,300 lines of Python under `app/`, 612 test functions under `tests/`. The largest
 single file is `infrastructure/debate_port.py` — which says something true about the
@@ -30,6 +30,8 @@ project: most of the code is not "call the model", it is **checking what the mod
         │  ANALYSTS (run in order)  │
         │  fundamentals ─ EDGAR RAG │
         │  technical    ─ prices    │
+        │  valuation    ─ SEC XBRL  │
+        │  insider      ─ Form 4    │
         │  news → sentiment         │
         └─────────────┬─────────────┘
         ┌─────────────▼─────────────┐
@@ -101,7 +103,7 @@ uv run alembic upgrade head
 >
 > **Precedence:** a variable already set in the environment wins over `.env`, which only
 > fills in what is unset. Entry points (the API server, both CLIs, the researcher script)
-> load `.env` before anything else; see `app/config.py`. The `scripts/` battery tools
+> load `.env` before anything else; see `app/shared/config.py`. The `scripts/` battery tools
 > still load it with `override=True`, so inside them `.env` wins.
 
 ## Configuration
@@ -123,7 +125,7 @@ uv run alembic upgrade head
 
 Provider is inferred from the model id's prefix — `claude-*` → Anthropic, `deepseek*` →
 DeepSeek, `gpt-*`/`o1`/`o3`/`o4` → OpenAI — so one run can mix providers per role without a
-global switch. Ten roles each read their own variable, all falling back to
+global switch. Eleven roles each read their own variable, all falling back to
 `LLM_CLAUDE_MODEL`, which is the only required one:
 
 | Role | Variable |
@@ -137,12 +139,13 @@ global switch. Ten roles each read their own variable, all falling back to
 | bull/bear debate turns | `TRADING_DEBATE_MODEL` |
 | risk panel personas | `TRADING_RISK_MODEL` |
 | research manager synthesis | `TRADING_RESEARCH_MANAGER_MODEL` |
+| trader: buy, sell or no trade | `TRADING_TRADER_MODEL` |
 | risk judge, final verdict | `TRADING_RISK_JUDGE_MODEL` |
 
 Print what a run will actually use — role, model, provider, and whether it is priced:
 
 ```bash
-uv run python -m app.infrastructure.llm.models
+uv run python -m app.shared.llm.models
 ```
 
 Optional overrides: `LLM_PROVIDER` + `LLM_BASE_URL` + `LLM_API_KEY` bypass prefix inference
@@ -157,7 +160,7 @@ rather than a code change.
 ### 1. Ingest filings into the corpus
 
 ```bash
-uv run python -m app.cli ingest AVGO --type 10-K --limit 4 --since 2023
+uv run python -m app.edgar_research.cli ingest AVGO --type 10-K --limit 4 --since 2023
 ```
 
 Runs the full pipeline for one ticker: discover → download → parse → chunk → embed. The
@@ -168,7 +171,7 @@ Then verify what actually landed. Status alone is not integrity: a filing can re
 `EMBEDDED` while a parser silently produced one chunk where ~100 were expected.
 
 ```bash
-uv run python -m app.cli corpus-status --ticker AVGO --verbose
+uv run python -m app.edgar_research.cli corpus-status --ticker AVGO --verbose
 ```
 
 This cross-check is the first step of every session, not an occasional audit.
@@ -179,25 +182,21 @@ This cross-check is the first step of every session, not an occasional audit.
 uv run uvicorn app.main:app --reload
 ```
 
+Or run it in the background with `scripts/server-start.sh` and stop it with `scripts/server-stop.sh`.
+The log goes to `.server.log`.
+
 The agent tool layer calls this over HTTP at a hardcoded `http://localhost:8000`
-(`app/agent/tools.py`), so **the server must be running on port 8000 before any agent or
+(`app/edgar_research/agent/tools.py`), so **the server must be running on port 8000 before any agent or
 trading run** — the fundamentals leg goes through it.
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /ask` | Grounded Q&A — decompose, hybrid-retrieve, answer with citations, verify |
-| `POST /extract` | Extract structured financial metrics for one ticker/period |
-| `POST /ingest` | Run the ingestion pipeline for one ticker |
-| `POST /latest-filings` | Compare EDGAR's recent filings against what is in the corpus |
-| `GET /corpus-status` | Same cross-check as the CLI command |
-| `POST /news-assess` | Assess a headline against the watchlist thesis and the corpus |
-| `POST /trading/analyze` | Run the trading graph for one ticker over HTTP |
+Every endpoint, command and script, with how to call it, is listed per context in
+[app/edgar_research/README.md](app/edgar_research/README.md) and [app/trading/README.md](app/trading/README.md).
 
 ### 3. Run the EDGAR research agent
 
 ```bash
-uv run python -m app.agent.researcher AVGO                    # full research checklist
-uv run python -m app.agent.researcher AVGO --news "AVGO announces 10B buyback"
+uv run python -m app.edgar_research.agent.researcher AVGO                    # full research checklist
+uv run python -m app.edgar_research.agent.researcher AVGO --news "AVGO announces 10B buyback"
 ```
 
 Tool traces go to stderr, the memo to stdout — `2>/dev/null` yields a clean memo.
@@ -214,23 +213,11 @@ claims to be checking against.
 ### 4. Run the trading pipeline
 
 ```bash
-uv run python -m app.agent.trading.interface.cli AVGO --as-of 2026-08-29 --max-usd 0.75
+uv run python -m app.trading.interface.cli AVGO --as-of 2026-08-29 --max-usd 0.75
 ```
 
-| Flag | Meaning |
-|---|---|
-| `--as-of DATE` | Analysis date. All news and price data are bounded at or before it. Defaults to today — the one `date.today()` in the trading CLI, at the argument parser. |
-| `--only ANALYST` | Run only this analyst (`fundamentals`, `technical`, `news`); repeat to select several. The synthesizer still runs and records the others as data gaps. |
-| `--max-usd FLOAT` | Hard per-run cost cap. Default `0.75`. |
-| `--wall-clock-timeout-s FLOAT` | Hard per-run deadline in seconds. Default `1800`. |
-| `--thread-id ID` | Checkpoint thread. Defaults to `trading-<TICKER>`; a `--only` subset gets its own suffix so a narrower graph never resumes a full run's checkpoint. |
-
-**Resumes inherit the checkpoint's budget and deadline, never the flags on the current
-command line.** The deadline is an absolute instant fixed when the run first started, not a
-fresh window per attempt. The CLI refuses a resume whose inherited deadline has already
-passed, and says so — because the run-level guards can only fire between nodes, so a doomed
-resume would otherwise pay for the whole fundamentals stage and then abort with no memo.
-To change a budget, start a fresh thread.
+Flags, how resuming works and the `/trading/analyze` endpoint are in
+[app/trading/README.md](app/trading/README.md).
 
 ## What a run produces
 
@@ -277,11 +264,14 @@ that held was that the value must have literally appeared in a tool output durin
 ## Tests
 
 ```bash
-uv run pytest -q -rs
+npm install            # once: installs the pre-commit hook (.githooks/)
+npm run check          # ruff format + lint, pyright, pytest at 80% coverage, the two dependency-group
+                       # checks below; no database (docs/PROCESS.md)
+uv run pytest -q -rs   # everything, including tests marked db
 ```
 
 612 test functions (702 cases after parametrization), 464 of them under
-`tests/agent/trading/`. The whole suite runs in **under 15 seconds**, reaches no provider
+`tests/trading/`. The whole suite runs in **under 15 seconds**, reaches no provider
 and spends nothing — `tests/conftest.py` injects a placeholder credential for every
 non-Anthropic provider, since the client layer validates keys at construction rather than
 at first call.
@@ -293,6 +283,14 @@ unregistered domain type serializes fine in-process and breaks only when another
 reads the checkpoint back. Skipped, they read as passing, so **CI runs them against a real
 pgvector service** (`.github/workflows/tests.yml`).
 
+Tests marked `db` are the only ones allowed to reach Postgres; `npm run check` deselects them.
+CI also runs `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright` (settings in `pyproject.toml`).
+
+Runtime dependencies are two groups in `pyproject.toml`: `context` (EDGAR Research and the
+shared kernel) and `server` (`context` plus Trading and the web server; `uv sync` installs it).
+`npm run check:server` and `npm run check:context` each import their code in a fresh
+environment holding only that group (`scripts/check_imports.py`), so an undeclared import fails.
+
 The pure-function design is what makes this affordable: routers, guards and domain rules
 are exhaustively testable in milliseconds at zero API cost.
 
@@ -300,21 +298,24 @@ are exhaustively testable in milliseconds at zero API cost.
 
 ```
 app/
-  main.py                    FastAPI server
-  cli.py                     ingest / corpus-status / eval / extract-metrics
-  domain/ application/ infrastructure/     EDGAR RAG pipeline
-  agent/
-    researcher.py prompts.py tools.py      EDGAR research agent (raw tool-use, no framework)
-    trading/
-      domain/                pure types and rules
-      application/           nodes, routers, guards
-      infrastructure/        LLM ports, graph, checkpointer, cost log
-  infrastructure/llm/        provider routing, model table, pricing
-.github/workflows/tests.yml   CI: pytest against a real pgvector service
+  main.py                    FastAPI server: mounts each context's router
+  edgar_research/            EDGAR Research context (CONTEXT.md, docs/)
+    domain/ application/ infrastructure/  ingestion, retrieval, grounded answers, verifiers
+    agent/                   Research agent: researcher.py prompts.py tools.py
+    api.py                   /ask /extract /ingest /corpus-status /latest-filings
+    cli.py                   ingest / corpus-status / fetch / inspect-chunks
+    scripts/                 retrieval probes (run with python -m)
+    migrations/              Alembic (alembic.ini stays at the root)
+  trading/                   Trading context (CONTEXT.md)
+    domain/                  pure types and rules
+    application/             nodes, routers, guards
+    infrastructure/          LLM ports, graph, checkpointer, cost log
+    interface/               CLI, run lifecycle, /trading/analyze (api.py)
+  shared/                    shared kernel: llm/ (provider routing, model table, pricing),
+                             config, cost log path, token usage
+.github/workflows/tests.yml   CI: ruff, pyright, and pytest against a real pgvector service
 .env.example                 every variable, commented
-eval/                        retrieval evaluation harness
-migrations/                  Alembic
-scripts/                     validation batteries and probes
+scripts/                     trading validation batteries and probes
 tests/
 ```
 
@@ -354,7 +355,11 @@ explanations warrant a spot-check.
 
 ## Further reading
 
-`docs/` holds the engineering journals — `architecture.md`, `tutorial.md` (a full code
+The repo holds two bounded contexts, EDGAR Research and Trading, plus a shared kernel; start at
+`CONTEXT-MAP.md`. Each context's README lists its commands and endpoints. EDGAR Research's architecture lives in `app/edgar_research/docs/architecture.md`,
+the shared kernel's in `app/shared/README.md`, and decisions in `docs/adr/`.
+
+`docs/` holds Trading's engineering journals — `tutorial.md` (a full code
 walkthrough), `trading-agent-known-gaps.md` (32 dated sections), and the validation
 batteries under `docs/validation/`. Two things under `docs/` are gitignored and stay local:
 `cost-log.jsonl`, which every run appends to, and the raw `*.stdout`/`*.stderr` run output

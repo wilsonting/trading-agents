@@ -82,6 +82,14 @@ when actually closed, not when they become inconvenient.
    "news unavailable"? Decide explicitly rather than discovering the
    default.
 
+   *Seen 2026-12-13 (step 4's pilot, MSFT as of 2026-06-12):* Finnhub
+   answered HTTP 200 with an empty list, so no `VendorError` was raised and
+   the run had no news at all. The same request returned 249 articles
+   before and after, and on four retries; one empty answer in the seven
+   runs logged in the vault. Cause unknown, so nothing retries it. The memo
+   now says "the news vendor returned no articles at all" rather than
+   calling the window's news irrelevant (`_news_caveats`).
+
 5. **[Addressed] Finnhub's `company-news` feed is mostly not about the
    company.** Found on the first live run, not anticipated in the design.
    For MSFT (2026-08-21, 60 articles reaching the digest) 75% had no
@@ -509,7 +517,7 @@ consistent rather than a surprise.
    pattern as the claim-count bound Phase 5 already handles this way.
    Caught by the test suite hitting a real API call before this was fixed
    (~$0.06 of avoidable spend, now fixed with every port's LLM calls mocked
-   in tests going forward — see `tests/agent/trading/test_debate_graph.py`,
+   in tests going forward — see `tests/trading/test_debate_graph.py`,
    `test_checkpoint_roundtrip.py`, `test_news_nodes.py`).
 
 2. **[Closed 2026-08-25, found on the one live run] The risk panel's own
@@ -1202,9 +1210,9 @@ than an artifact of one ticker's numbers.
 **What's new here, beyond confirming AVGO**: ASML's diagnosis is mechanism
 C, not "none" — and tracing where `contested` is actually read shows the
 "DISPLAY ONLY" comment added alongside the `normalized_spread` fix
-(`app/agent/trading/domain/risk.py`) is not accurate. `compute_confidence`
+(`app/trading/domain/risk.py`) is not accurate. `compute_confidence`
 was moved onto the continuous `normalized_spread`, as intended — but
-`contested_ids()` (`app/agent/trading/application/risk_ledger.py:108`)
+`contested_ids()` (`app/trading/application/risk_ledger.py:108`)
 still reads the boolean `contested` field, and its output is `expected_ids`
 for the adjudicate/respond turns (`risk_port.py:567`) — i.e. it still
 decides which factors round 2 and round 3 are allowed to re-litigate. A
@@ -1316,7 +1324,7 @@ preliminary_verdict" — a live dangling reference into a deleted field, left
 over from the identity-fix pass earlier in this file. Corrected to describe
 weighing the ledger against the Research Manager's thesis instead.
 
-**Tests**: 8 new (`tests/agent/trading/test_risk_verdict_sampling.py` — 5,
+**Tests**: 8 new (`tests/trading/test_risk_verdict_sampling.py` — 5,
 covering no-panel/majority/no-majority/unanimous/exactly-N-samples;
 `test_synthesis_port.py` — 1, the tool-schema assertion above;
 `test_vault_reports.py` — 2, the renderer's two branches). Full suite: 455
@@ -1459,7 +1467,7 @@ appended `data_gaps`/`verdict_samples` on top.
 
 **Not implemented as originally scoped.** A Phase 7 guide drafted before
 this session read the current code assumed routing the memo through
-`app/application/citation_verifier.py`/`memo_verifier.py` (built for the
+`app/edgar_research/application/citation_verifier.py`/`memo_verifier.py` (built for the
 EDGAR RAG agent). Reading `debate_port.py`'s own module docstring first
 (the guard's design rationale) found that would reintroduce a bug this
 project already fixed: `citation_verifier` matches numbers by tolerance
@@ -1633,7 +1641,7 @@ a full read.
 
 **Criterion 4 (injection canary): mechanical half only.** The sanitizer
 fires on the canary fixture and not the control through the real
-`build_digest` path, at zero LLM cost (`tests/agent/trading/
+`build_digest` path, at zero LLM cost (`tests/trading/
 test_injection_canary.py`). The live 3×3 canary/control battery (verdict
 parity across 6 real runs) has not been run.
 
@@ -1658,7 +1666,7 @@ per-run sum and reports whichever is larger, with a new
 `cost_ledger_gap_usd` field making the reconciliation visible rather than
 silently correcting it (same flag-not-assert posture as `data_gaps`/
 `guard_flags`). 3 new tests lock this in
-(`tests/agent/trading/test_cost_log.py`). Deliberately did NOT make the
+(`tests/trading/test_cost_log.py`). Deliberately did NOT make the
 live `check_run_guards` router read the disk log — it stays a pure
 function of state on purpose (testable at zero cost, no I/O on the hot
 path before every LLM call), so it keeps the same blind spot mid-flight;
@@ -1737,7 +1745,7 @@ battery was explicitly held pending a spend decision. Everything below is
 pre-battery evidence.
 
 **Gate A failed on NFLX, as predicted, and is now fixed.**
-`scripts/gate_a_corpus_probe.py` probes `RetrievalService` directly rather
+`app/edgar_research/scripts/gate_a_corpus_probe.py` probes `RetrievalService` directly rather
 than the agent's `ask_edgar` tool, so a zero is unambiguously an empty
 corpus and not a downed FastAPI app or a model declining to answer.
 
@@ -1831,7 +1839,7 @@ breach would come from.
 Following the cost basis above one step further turns it from a planning
 note into a blocker. **The five Phase 8 runs that set the $0.5712 mean never
 ran fundamentals.** They used `MOCK_FUNDAMENTALS=1`, which loads
-`app/agent/trading/.fundamentals_cache/<TICKER>.json` and returns before
+`app/trading/.fundamentals_cache/<TICKER>.json` and returns before
 any LLM call. Verified directly: not one `"mode": "trading-fundamentals"`
 line appears in the cost log under any of the five run ids
 (`phase8-battery-{msft,v,asml}-1`, `phase8-exit-criteria-run-{1,acn-1}`).
@@ -3003,6 +3011,8 @@ worth its ~$0.07/run, since Laplace at N=3 yields only {0.80, 0.60, 0.40}
 while N=5 yields {0.857, 0.714, 0.571, 0.429}. Deliberately not done here:
 it is a calibration decision, not a naming one.
 
+*Done 2026-10-17, see the next section.*
+
 ## The concession channel has never fired, and the summary said so wrong
 ## (2026-08-29)
 
@@ -3076,8 +3086,80 @@ attack on the opponent as a surrender to them. Prose is not a channel.
    side moved. `_debate_caveats` adds the same as a memo `data_gap`. This
    half holds regardless of whether the prompt change ever moves the model.
 
-**Not verified live.** No pipeline run was made for this — the change is
-covered by unit tests only, and whether debaters actually start populating
-`concession_trigger` is unmeasured. The reporting fix (3) is deliberately
+**Not verified live** at the time — unit tests only. *Since verified from
+the vault (2026-10-17, no new spend):* every one of the 18 debate transcripts
+written 2026-08-30 to 2026-09-13 records at least one structurally-justified
+concession — 43 in total, 1-4 per debate, all partial, none full — across
+ACN, AVGO, FIG, MSFT and NFLX and both the deepseek-v4-flash and
+gpt-5.6-luna debate models. None carries an `unresolved_concession` flag, so
+every trigger named a real opposing claim. Against 0 in the 42 transcripts
+before the fix, debaters do populate `concession_trigger`. The reporting fix (3) is deliberately
 independent of that: if the model never fills the field, the artifacts now
 say "nothing was recorded" instead of "nobody moved".
+
+
+## `verdict_agreement` shrunk to (k+1)/(n+2) (2026-10-17)
+
+The open item two sections up, done. The shrunk estimate replaces raw k/n in
+`verdict_agreement`, NOT in `evidence_quality.score`: that item asked for a
+number meaning "how reproducible is this verdict", which is
+`verdict_agreement`'s job, and folding it into `evidence_quality` would undo
+the rename that separated the two. `evidence_quality` is unchanged.
+
+### What changed
+
+- `synthesis_port.verdict_agreement` returns `(k+1)/(n+2)`. 3 of 3 is 0.80,
+  not 1.00. 2 of 2 survivors after a dropped trial is 0.75, now below a full
+  3 of 3 rather than equal to it, so the weaker basis shows in the number
+  and not only in the dropped-sample caveat.
+- The renderer counted agreeing samples as `round(agreement * n)`, which
+  would have printed a unanimous 3 of 3 (0.80) as "2 of 3". It now counts
+  them from `verdict_samples`.
+- `RISK_VERDICT_SAMPLES` stays 3.
+
+### Replayed over the vault (read-only, no spend)
+
+33 decision memos carry a vote line (2 more have none: aborted or
+pre-sampling runs).
+
+| raw k/n | memos | shrunk |
+|---|---|---|
+| 1.00 (3 of 3) | 27 | 0.80 |
+| 0.67 (2 of 3) | 4 | 0.60 |
+| 0.50 (1 of 2, UNRESOLVED) | 2 | 0.50 |
+
+**At N=3 this is a relabel, not new information.** The map is monotone and
+the record still has three distinct values with 82% at the top. What it
+buys is that no memo claims 1.00 on three samples, and that a vote that lost
+a trial scores below one that did not. More resolution needs more samples.
+
+Memos written before this change carry raw k/n in their JSON. Convert with
+`(k+1)/(n+2)` from `verdict_samples` rather than comparing the stored
+numbers across the date.
+
+### The cost of N=5, re-measured
+
+The ~$0.07/run figure above is Haiku-era. On gpt-5.6-luna one extra sample
+(a fresh 9-turn risk panel, Research Manager and Risk Judge) logged
+**$0.009-0.014** across three FIG runs in `docs/cost-log-2026-09.jsonl`, so
+N=5 adds about **$0.02-0.03/run** plus wall clock for two more sequential
+panels. Not changed here: that is ongoing spend and a decision for the owner.
+
+*Raised to 5 the same day, by the owner's decision.* One sample took
+45-50 s in the same FIG run (`trading-FIG-postreview-20260913`, 07:09:06 to
+07:11:29 for three), so two more add ~95 s against the 1800 s deadline.
+Votes now need 3 of 5; a 2-2-1 split is UNRESOLVED. Shrunk agreement takes
+{0.86, 0.71, 0.57} on a majority and 0.43 on a 2-2-1. The sampling tests
+pin `RISK_VERDICT_SAMPLES = 3` because their scenarios are written as
+3-sample votes; without the pin, samples 4 and 5 ran out of stubbed memos
+and were silently dropped as errored, and most of those tests still passed.
+
+**Verified live, 2026-10-17** (one ACN run, thread `trading-ACN-n5-20261017`,
+as-of 2026-10-16, server and pipeline both on `e30666e`). `completed`,
+66 events, `cost_ledger_gap_usd` 0. The memo reads `HOLD (majority of 5
+samples: hold, hold, hold, hold, hold)` and `Verdict agreement: 5 of 5
+(0.86)`: five panels of 9 turns, five Research Manager and five Risk Judge
+calls, none dropped. **$0.2093 and 745 s.** The five samples together cost
+$0.0777, $0.0155 each, a little above the FIG range (ACN's evidence pack is
+bigger); the pre-run estimate of ~$0.18 was 16% low. Cache-read ratio 0.82.
+

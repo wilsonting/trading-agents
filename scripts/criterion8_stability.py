@@ -23,19 +23,17 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
+import os
 import sys
 from datetime import date
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-load_dotenv(override=True)
-
-import os  # noqa: E402
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from app.shared.config import load_env
+
+load_env()
 
 from run_p9_battery import (  # noqa: E402
     MODEL_ENV_VARS,
@@ -45,7 +43,7 @@ from run_p9_battery import (  # noqa: E402
     run_one,
 )
 
-from app.agent.trading.domain.validation import BatteryManifest  # noqa: E402
+from app.trading.domain.validation import BatteryManifest  # noqa: E402
 
 
 def main() -> int:
@@ -100,8 +98,7 @@ def main() -> int:
     for ticker in args.tickers:
         thread_id = f"trading-{ticker}-{battery_id}{args.suffix}"
         manifest.runs.append(
-            run_one(ticker, thread_id, args.as_of, out_dir,
-                    args.max_usd, args.wall_clock_timeout_s)
+            run_one(ticker, thread_id, args.as_of, out_dir, args.max_usd, args.wall_clock_timeout_s)
         )
         manifest_path.write_text(manifest.model_dump_json(indent=2))
 

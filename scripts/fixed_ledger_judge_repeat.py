@@ -37,12 +37,19 @@ from datetime import date
 
 from anthropic import AsyncAnthropic
 
-from app.agent.trading.application.risk_ledger import build_risk_ledger
-from app.agent.trading.application.risk_router import RISK_MAX_TURNS
-from app.agent.trading.domain.debate import canonical_claims
-from app.agent.trading.domain.risk import PERSONAS
-from app.agent.trading.infrastructure.risk_port import run_risk_turn
-from app.agent.trading.infrastructure.synthesis_port import run_research_manager, run_risk_judge
+from app.shared.config import load_env
+
+load_env()
+
+from app.trading.application.risk_ledger import build_risk_ledger
+from app.trading.application.risk_router import RISK_MAX_TURNS
+from app.trading.domain.debate import canonical_claims
+from app.trading.domain.risk import PERSONAS
+from app.trading.infrastructure.risk_port import run_risk_turn
+from app.trading.infrastructure.synthesis_port import (
+    run_research_manager,
+    run_risk_judge,
+)
 from scripts.risk_determinism_check import _ledger_scores, build_fixed_debate_state
 
 
@@ -55,16 +62,25 @@ async def main(ticker: str, as_of: date, n: int) -> None:
     for i in range(RISK_MAX_TURNS):
         persona = PERSONAS[i % len(PERSONAS)]
         turn = await run_risk_turn(
-            {**fixed_state, "risk_turns": turns}, persona, i, client=client, temperature=None,
+            {**fixed_state, "risk_turns": turns},
+            persona,
+            i,
+            client=client,
+            temperature=None,
         )
         turns.append(turn)
     ledger = build_risk_ledger(turns)
     claims = canonical_claims(fixed_state["debate_turns"])
     research, _, _ = await run_research_manager(
-        fixed_state, claims=claims, client=client, temperature=None,
+        fixed_state,
+        claims=claims,
+        client=client,
+        temperature=None,
     )
-    print(f"  frozen ledger: {len(ledger)} factors, "
-          f"contested={[e.factor_id for e in ledger if e.contested]}")
+    print(
+        f"  frozen ledger: {len(ledger)} factors, "
+        f"contested={[e.factor_id for e in ledger if e.contested]}"
+    )
     print(f"  frozen research thesis: {research.thesis[:100]}...")
     frozen_scores = _ledger_scores(ledger)
 
@@ -72,13 +88,19 @@ async def main(ticker: str, as_of: date, n: int) -> None:
     verdicts = []
     for i in range(n):
         payload, cost, _ = await run_risk_judge(
-            fixed_state, ledger=ledger, claims=claims, research=research,
-            client=client, temperature=None,
+            fixed_state,
+            ledger=ledger,
+            claims=claims,
+            research=research,
+            client=client,
+            temperature=None,
         )
-        verdicts.append(payload.verdict.value)
+        verdicts.append(payload.ruling.value)
         cost_str = f"${cost:.4f}" if cost is not None else "unknown"
-        print(f"  [judge-{i + 1}] verdict={payload.verdict.value} "
-              f"confidence-inputs unchanged (ledger frozen) cost={cost_str}")
+        print(
+            f"  [judge-{i + 1}] ruling={payload.ruling.value} "
+            f"confidence-inputs unchanged (ledger frozen) cost={cost_str}"
+        )
 
     # The ledger object is mutated nowhere in run_risk_judge — assert that
     # rather than trust it, since a silent mutation would invalidate the
@@ -88,17 +110,21 @@ async def main(ticker: str, as_of: date, n: int) -> None:
         "actually held fixed, this result is not valid"
     )
 
-    print(f"\n=== Result ===")
+    print("\n=== Result ===")
     print(f"  verdicts: {verdicts}")
     unanimous = len(set(verdicts)) == 1
     print(f"  {'UNANIMOUS' if unanimous else 'SPLIT'} on a byte-identical ledger + research pack")
     if unanimous:
-        print("  -> no Judge-level variance observed here; the AVGO/ASML splits "
-              "measured so far are explained by panel/ledger variance, not the "
-              "Judge. Sample the panel, not just the Judge.")
+        print(
+            "  -> no Judge-level variance observed here; the AVGO/ASML splits "
+            "measured so far are explained by panel/ledger variance, not the "
+            "Judge. Sample the panel, not just the Judge."
+        )
     else:
-        print("  -> the Judge itself moves on identical input. Panel variance is "
-              "not the only source — Judge-level sampling is also load-bearing.")
+        print(
+            "  -> the Judge itself moves on identical input. Panel variance is "
+            "not the only source — Judge-level sampling is also load-bearing."
+        )
 
 
 if __name__ == "__main__":

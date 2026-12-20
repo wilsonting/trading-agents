@@ -1,0 +1,523 @@
+# Retrieval gold set: a question is answered when the retrieved chunks contain
+# the answer text. Chunk ids are never used (they change on every re-ingest).
+#
+#   id        unique, stable
+#   tag       numeric_table | numeric_prose | narrative | vocab_mismatch
+#             | multi_part | 8k_by_date | instructed
+#   ticker    required; filing_types / filed_after / filed_before optional
+#   question  plain language, as the agent would ask it
+#   answers   strings that must appear verbatim in the chunks (whitespace and
+#             curly quotes are normalised)
+#   require   any (default): one answer string suffices
+#             all: every answer string must appear somewhere in the top-k
+#
+# Verify the strings still exist in the corpus: eval_retrieval --check-gold
+# Seeded 2026-10-17 from real agent questions on ACN and AVGO.
+
+- id: avgo-opcash-fy25
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  question: What were net cash provided by operating activities in fiscal year 2025 compared with fiscal year 2024 for Broadcom, per the consolidated statements of cash flows?
+  answers: ["27,537", "19,962"]
+  require: all
+
+- id: avgo-revenue-fy25
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  question: What was Broadcom's total net revenue in fiscal year 2025 compared with fiscal year 2024 as reported in the consolidated statements of operations?
+  answers: ["63,887", "51,574"]
+  require: all
+
+- id: acn-opcash-fy25
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What were net cash provided by operating activities in fiscal 2025 and fiscal 2024 in the Accenture consolidated cash flows statements?
+  answers: ["11,474", "9,131"]
+  require: all
+
+- id: acn-revenue-fy26
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_after: 2026-01-01
+  question: What were total revenues in fiscal 2026 compared with fiscal 2025 for Accenture?
+  answers: ["74,183", "69,673"]
+  require: all
+
+- id: avgo-icfr
+  tag: narrative
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: Does management conclude that Broadcom's internal control over financial reporting was effective as of November 2, 2025, or does it disclose a material weakness?
+  answers: ["our internal control over financial reporting is effective based on those criteria"]
+
+- id: acn-icfr
+  tag: narrative
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: Does management conclude that Accenture's internal control over financial reporting was effective as of August 31, 2025, or does it disclose any material weakness?
+  answers: ["our internal control over financial reporting was effective as of the end of the fiscal year"]
+
+- id: avgo-auditor
+  tag: narrative
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: Which independent registered public accounting firm audited Broadcom's FY2025 consolidated financial statements, and has the auditor changed?
+  answers: ["We have served as the Company's auditor since 2006"]
+
+- id: acn-auditor
+  tag: narrative
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: Which independent registered public accounting firm audited Accenture's consolidated financial statements for fiscal 2025, and did the auditor change?
+  answers: ["We have served as the Company's auditor since 2002"]
+
+- id: avgo-rpo
+  tag: narrative
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What were Broadcom's remaining performance obligations as of November 2, 2025 compared with November 3, 2024?
+  answers: ["Revenue allocated to remaining performance obligations represents the transaction price allocated to unsatisfied"]
+
+- id: avgo-contingent-liabilities
+  tag: vocab_mismatch
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What contingent liabilities does Broadcom disclose?
+  answers: ["14. Commitments and Contingencies"]
+
+- id: avgo-supplier-dependence
+  tag: vocab_mismatch
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What supply chain risks does Broadcom have from outsourcing manufacturing?
+  answers: ["outsource a majority of our manufacturing operations, utilizing third-party foundry"]
+
+- id: acn-notes-offering-july
+  tag: 8k_by_date
+  ticker: ACN
+  question: Did Accenture Capital issue notes in July 2026, and what were the principal amounts and interest rates of the 2026 senior notes offering?
+  answers: ["4.750% senior notes due 2029"]
+
+- id: acn-notes-offering-after-period-end
+  tag: 8k_by_date
+  ticker: ACN
+  question: Did Accenture issue senior notes after May 31, 2026, and what were the principal amounts and interest rates?
+  answers: ["4.750% senior notes due 2029"]
+
+- id: avgo-revenue-and-opcash
+  tag: multi_part
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: How did Broadcom's fiscal 2025 total net revenue and net cash provided by operating activities compare with fiscal 2024?
+  answers: ["63,887", "27,537"]
+  require: all
+
+- id: acn-opcash-and-revenue
+  tag: multi_part
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: How did Accenture's net cash provided by operating activities and total revenues change between fiscal 2024 and fiscal 2025?
+  answers: ["11,474", "69,673"]
+  require: all
+
+# --- grown 2026-10-17: prose figures, more numeric tables, 10-Qs, vocabulary ---
+
+- id: acn-rpo-fy25
+  tag: numeric_prose
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What was Accenture's remaining performance obligations amount as of August 31, 2025 compared with August 31, 2024?
+  answers: ["remaining performance obligations of approximately $ 34 billion"]
+
+- id: acn-genai-investment
+  tag: numeric_prose
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: How much did Accenture commit to invest in generative AI?
+  answers: ["$3 billion multi-year investment"]
+
+- id: avgo-vmware-cash
+  tag: numeric_prose
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: How much cash did Broadcom pay for the VMware acquisition?
+  answers: ["$25,416 million cash paid in connection with the acquisition of VMware"]
+
+- id: avgo-china-revenue
+  tag: numeric_prose
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What share of Broadcom's net revenue came from shipments to China including Hong Kong?
+  answers: ["shipments or deliveries to China (including Hong Kong)"]
+
+# Strict: needs the statement table itself (balance sheet or cash-flow end of
+# period). The sibling below accepts the MD&A sentence, which rounds to $11.5B.
+- id: acn-cash-fy25
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What was cash and cash equivalents as of August 31, 2025 and August 31, 2024 in the Accenture consolidated balance sheets?
+  answers: ["11,478,729", "5,004,469"]
+  require: all
+
+- id: acn-cash-fy25-prose
+  tag: numeric_prose
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What was Accenture's cash and cash equivalents at August 31, 2025 compared with August 31, 2024?
+  answers: ["Cash and cash equivalents were $11.5 billion, compared with $5.0 billion"]
+
+- id: avgo-segment-revenue-fy24
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2024-06-01
+  filed_before: 2025-06-01
+  question: What was net revenue for the Semiconductor Solutions and Infrastructure Software segments in fiscal 2024 compared with fiscal 2023?
+  answers: ["30,096", "21,478"]
+  require: all
+
+- id: avgo-9mo-revenue
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-Q"]
+  filed_after: 2026-08-01
+  question: What was Broadcom's total net revenue for the three fiscal quarters ended August 2, 2026 compared with the same period a year earlier?
+  answers: ["71,089", "45,872"]
+  require: all
+
+- id: acn-9mo-opcash
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-Q"]
+  filed_after: 2026-06-01
+  question: What was net cash provided by operating activities for the nine months ended May 31, 2026 compared with May 31, 2025 for Accenture?
+  answers: ["9,268", "7,560"]
+  require: all
+
+- id: avgo-repurchases-fy24
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2024-06-01
+  filed_before: 2025-06-01
+  question: How much cash did Broadcom use for repurchases of common stock under its repurchase program in fiscal 2024 compared with fiscal 2023?
+  answers: ["7,176", "5,824"]
+  require: all
+
+- id: avgo-buybacks
+  tag: vocab_mismatch
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2024-06-01
+  filed_before: 2025-06-01
+  question: How large were Broadcom's buybacks in fiscal 2024?
+  answers: ["Repurchases of common stock - repurchase program"]
+
+- id: acn-buybacks
+  tag: vocab_mismatch
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: How large were Accenture's buybacks in fiscal 2025?
+  # The cash-flow line ("Purchases of shares") and the Item 5 / equity-statement
+  # tables carry the fiscal 2025 total; the first version of this entry accepted
+  # only the equity-statement label and scored three answering chunks as misses.
+  answers: ["(4,619,497)", "4,614,969"]
+
+- id: acn-notes-2031-principal
+  tag: 8k_by_date
+  ticker: ACN
+  question: What principal amount of senior notes due 2031 did Accenture sell in its July 2026 offering?
+  answers: ["5.000% senior notes due 2031"]
+
+# The agent's own question from a 2026-10-17 run. The FY2024-notes wording of
+# the same footnote, repeated in the FY2025 10-K and three 10-Qs, took the top
+# slots; only the FY2026 10-K names acquisitions as a use of the July notes.
+- id: acn-debt-use-of-proceeds
+  tag: narrative
+  ticker: ACN
+  question: Why did Accenture's long-term debt increase from about $5.0 billion at August 31, 2025 to about $10.0 billion at August 31, 2026, and how were the proceeds used?
+  answers: ["funding acquisitions"]
+
+- id: acn-new-debt-vague
+  tag: 8k_by_date
+  ticker: ACN
+  question: Did Accenture raise new debt recently, and on what terms?
+  answers: ["5.000% senior notes due 2031"]
+
+- id: acn-rpo-and-cash
+  tag: multi_part
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What were Accenture's remaining performance obligations and its cash and cash equivalents at August 31, 2025?
+  answers: ["remaining performance obligations of approximately $ 34 billion", "11,478,729"]
+  require: all
+
+- id: avgo-auditor-and-icfr
+  tag: multi_part
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: Who audits Broadcom and for how long, and is its internal control over financial reporting effective?
+  answers: ["We have served as the Company's auditor since 2006", "our internal control over financial reporting is effective based on those criteria"]
+  require: all
+
+# --- grown 2026-10-17: single balance-sheet line items (the dense-table case) ---
+
+- id: acn-total-assets-fy25
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What were Accenture's total assets as of August 31, 2025 and August 31, 2024?
+  answers: ["65,394,897", "55,932,363"]
+  require: all
+
+- id: acn-goodwill-fy25
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What was Accenture's goodwill on the balance sheet at August 31, 2025 compared with August 31, 2024?
+  answers: ["22,536,416", "21,120,179"]
+  require: all
+
+- id: acn-long-term-debt-fy25
+  tag: numeric_table
+  ticker: ACN
+  filing_types: ["10-K"]
+  filed_before: 2026-01-01
+  question: What was Accenture's long-term debt on the consolidated balance sheet at August 31, 2025 and August 31, 2024?
+  answers: ["5,034,169", "78,628"]
+  require: all
+
+- id: avgo-cash-fy25
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What were Broadcom's cash and cash equivalents at November 2, 2025 compared with November 3, 2024 on the consolidated balance sheet?
+  answers: ["16,178", "9,348"]
+  require: all
+
+- id: avgo-total-assets-fy25
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What were Broadcom's total assets at November 2, 2025 and November 3, 2024?
+  answers: ["171,092", "165,645"]
+  require: all
+
+- id: avgo-long-term-debt-fy25
+  tag: numeric_table
+  ticker: AVGO
+  filing_types: ["10-K"]
+  filed_after: 2025-06-01
+  question: What was Broadcom's long-term debt on the consolidated balance sheet at November 2, 2025 and November 3, 2024?
+  answers: ["61,984", "66,295"]
+  require: all
+
+# --- grown 2026-10-17: ASML (20-F). Its tables run oldest year first
+# ("2024 | 2025"), the layout behind the known wrong-column misreads. These
+# entries check retrieval only; a wrong-column reading needs an answer check.
+
+- id: asml-fcf-fy2023
+  tag: numeric_table
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_before: 2025-06-01
+  question: What was ASML's free cash flow in 2023?
+  answers: ["Free cash flow 1 | 3,247.2"]
+
+- id: asml-capex-fy2025
+  tag: numeric_table
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: What were ASML's purchases of property, plant and equipment and intangible assets in 2025?
+  answers: ["(2,083.1) | (1,631.2)"]
+
+- id: asml-long-term-debt
+  tag: numeric_table
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: What was ASML's non-current long-term debt at December 31, 2025 compared with December 31, 2024?
+  answers: ["3,677.3", "2,709.0"]
+  require: all
+
+- id: asml-cash-fy2025
+  tag: numeric_table
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: What were ASML's cash and cash equivalents at December 31, 2025 and December 31, 2024?
+  answers: ["12,735.9", "12,916.0"]
+  require: all
+
+- id: asml-net-income-fy2025
+  tag: numeric_table
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: What was ASML's net income in 2025 compared with 2024?
+  answers: ["7,571.6", "9,609.4"]
+  require: all
+
+- id: asml-largest-customer
+  tag: numeric_prose
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: What share of ASML's total net sales came from its largest customer in 2025?
+  answers: ["23.9% of total net sales in 2025"]
+
+- id: asml-dividend-2025
+  tag: numeric_prose
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: What total dividend per share did ASML propose for 2025?
+  answers: ["total dividend for the year of 2025 of € 7.50 per ordinary share"]
+
+- id: asml-buyback-2025
+  tag: numeric_prose
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: How much did ASML spend on share buybacks in 2025?
+  # The KPI tile, the equity note ("total consideration of € 5,950.0 million")
+  # and the liquidity discussion all answer it.
+  answers: ["€5.9bn Share buyback", "5,950.0 million", "€5,450.0 million increase in share repurchases"]
+
+- id: asml-icfr-fy2024
+  tag: narrative
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_before: 2025-06-01
+  question: Did ASML management conclude that internal control over financial reporting was effective as of December 31, 2024?
+  answers: ["ASML's internal control over financial reporting was effective, as of December 31, 2024"]
+
+- id: asml-auditor-change
+  tag: multi_part
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: Did ASML change its independent auditor, and which firm audited the 2025 financial statements?
+  answers: ["We have served as the Company's auditor since 2024", "We served as the Company's auditor from 2015 to 2025"]
+  require: all
+
+- id: asml-customer-concentration
+  tag: vocab_mismatch
+  ticker: ASML
+  filing_types: ["20-F"]
+  filed_after: 2026-01-01
+  question: How much customer concentration does ASML have?
+  answers: ["our sales remain concentrated among a limited group", "Total net sales to our largest customer amounted to",
+            "As a result of our limited number of customers", "Our three largest customers (based on total net sales)"]
+
+# Compound questions the fundamentals agent actually asked (vault provenance,
+# 2026-09/10), verbatim. One statement figure per part.
+- id: acn-sbc-and-revenue-agent
+  tag: multi_part
+  ticker: ACN
+  question: "Accenture plc FY2025 vs FY2024: what were share-based compensation expense and revenue, and what is the resulting share-based compensation percentage of revenue?"
+  answers: ["2,093,878", "69,672,977"]
+  require: all
+
+- id: acn-opinc-and-debt-agent
+  tag: multi_part
+  ticker: ACN
+  question: "Accenture plc FY2025 versus FY2024: What consolidated operating income was reported, and did total debt divided by consolidated operating income rise or fall across the covered years? Retrieve the exact operating income figures and debt figures needed, without summing segment results."
+  answers: ["10,225,664", "5,034,169"]
+  require: all
+
+- id: acn-netinc-and-opcash-agent
+  tag: multi_part
+  ticker: ACN
+  question: "Accenture plc FY2025 versus FY2024: What were net income and cash flow from operating activities, and what were the largest reconciling items when operating cash flow differed from net income?"
+  answers: ["7,832,400", "11,474,399"]
+  require: all
+
+- id: avgo-fy23-revenue-and-net-income-agent
+  tag: multi_part
+  ticker: AVGO
+  question: "For Broadcom (AVGO) FY2023 (period ended October 29, 2023), what was total net revenue, and what was net income? Also for FY2025 (period ended November 2, 2025) and FY2024 (ended November 3, 2024), what was net income for each year?"
+  answers: ["35,819", "14,082", "23,126"]
+  require: all
+
+# Agent questions ending in answer-format instructions ("Quote the exact
+# figures."), verbatim from vault provenance 2026-09/10. Tag: instructed.
+- id: avgo-capex-fy25-instructed
+  tag: instructed
+  ticker: AVGO
+  question: 'In the Broadcom (AVGO) FY2025 10-K (period ended November 2, 2025), what is the exact dollar amount of "purchases of property, plant and equipment" or "capital expenditures" or "purchases of property and equipment" on the consolidated statements of cash flows? Please state the exact figure from the cash flow statement.'
+  answers: ["Purchases of property, plant and equipment | (623)"]
+
+- id: acn-sbc-revenue-instructed
+  tag: instructed
+  ticker: ACN
+  question: "For Accenture (ACN), from the FY2025 10-K (ended 8/31/2025) and FY2024 10-K (ended 8/31/2024): what was share-based compensation expense for each of FY2025, FY2024, and FY2023, and what was total revenue for each? Quote the exact figures."
+  answers: ["2,093,878", "69,672,977"]
+  require: all
+
+- id: acn-diluted-shares-instructed
+  tag: instructed
+  ticker: ACN
+  question: "For Accenture, what was Diluted earnings per share and the related denominator (diluted weighted-average ordinary shares outstanding) as stated in the consolidated income statements for fiscal years 2023, 2024, and 2025? Cite the exact shares outstanding figures."
+  answers: ["632,435,108"]
+
+- id: acn-revenues-3yr-instructed
+  tag: instructed
+  ticker: ACN
+  question: "What were Accenture's total revenues for fiscal years 2025 (ended August 31, 2025), 2024 (ended August 31, 2024), and 2023 (ended August 31, 2023), as stated exactly in the consolidated statements of income in the 10-K filings (filed 2025-10-10, 2024-10-10, 2023-10-12)? Give each figure in the units stated."
+  answers: ["69,672,977", "64,896,464"]
+  require: all
+
+- id: avgo-capex-3yr-instructed
+  tag: instructed
+  ticker: AVGO
+  question: 'What is AVGO''s capital expenditure amount in each of FY2025, FY2024, and FY2023? Search the cash flow statements in the 10-K filings for the line item that represents capital expenditures (which may be labeled "purchases of property, plant and equipment" or "capital expenditures"). Report the exact amounts and which filing each came from.'
+  answers: ["Purchases of property, plant and equipment | (623) | (548) | (452)"]
+
+- id: avgo-10q-capex-instructed
+  tag: instructed
+  ticker: AVGO
+  question: 'In AVGO''s 10-Q for the quarter ended May 3, 2026 (filed June 9, 2026), the consolidated statement of cash flows for the six months ended: what were "Purchases of property, plant and equipment" (capital expenditures) for the first six months of fiscal 2026 and the comparable period of fiscal 2025? Report exact dollar amounts.'
+  answers: ["Purchases of property, plant and equipment | (481) | (244)"]
+
+- id: avgo-capex-acq-instructed
+  tag: instructed
+  ticker: AVGO
+  question: 'Broadcom Inc (AVGO): In the FY2025 10-K cash flow statement, what cash was used for "Purchases of property, plant and equipment" and what cash was used for "Acquisitions" in FY2025 (ended November 2 2025)? Quote the exact investing cash flow line items and amounts for fiscal 2025.'
+  answers: ["Purchases of property, plant and equipment | (623) | (548)", "Acquisitions of businesses, net of cash acquired | — | (25,978)"]
+  require: all
+
+- id: avgo-opinc-3yr-instructed
+  tag: instructed
+  ticker: AVGO
+  question: "In AVGO's fiscal 2025 10-K (filed Dec 2025), the consolidated statements of operations - what is the operating income (total operating expenses and operating income) for fiscal 2025, 2024, and 2023? Report the operating income line amount for each of the three fiscal years."
+  answers: ["Operating income | 25,484 | 13,463 | 16,207"]

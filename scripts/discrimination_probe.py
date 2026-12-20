@@ -55,17 +55,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os  # noqa: E402
 import re
 import shutil
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
-
-from dotenv import load_dotenv
-
-load_dotenv(override=True)
-
-import os  # noqa: E402
 
 # MOCK_FUNDAMENTALS is read at import time by fundamentals_port, and the
 # pipeline runs in a subprocess that inherits this environment. Set before
@@ -77,9 +72,13 @@ os.environ["MOCK_FUNDAMENTALS"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from app.shared.config import load_env
+
+load_env()
+
 from run_p9_battery import run_one  # noqa: E402
 
-CACHE_DIR = Path("app/agent/trading/.fundamentals_cache")
+CACHE_DIR = Path("app/trading/.fundamentals_cache")
 PROBE_DIR = Path("docs/validation/disc-probe-20260829")
 VARIANT_DIR = PROBE_DIR / "variants"
 BACKUP_DIR = PROBE_DIR / "backup"
@@ -142,6 +141,7 @@ def prune_appendices(body: str, appendices: dict[str, str]) -> dict[str, str]:
     body_n = _norm(body)
     out = {}
     for heading, block in appendices.items():
+
         def keep(m: re.Match) -> str:
             context = m.group(3)
             if context is None:
@@ -167,15 +167,9 @@ def build_variant(real_summary: str, variant_md: str) -> tuple[str, list[str]]:
         )
 
     merged = {h: new_sections.get(h, block) for h, block in real_sections.items()}
-    body = preamble + "".join(
-        b for h, b in merged.items() if h not in APPENDIX_HEADINGS
-    )
-    appendices = prune_appendices(
-        body, {h: b for h, b in merged.items() if h in APPENDIX_HEADINGS}
-    )
-    text = preamble + "".join(
-        appendices.get(h, b) for h, b in merged.items()
-    )
+    body = preamble + "".join(b for h, b in merged.items() if h not in APPENDIX_HEADINGS)
+    appendices = prune_appendices(body, {h: b for h, b in merged.items() if h in APPENDIX_HEADINGS})
+    text = preamble + "".join(appendices.get(h, b) for h, b in merged.items())
     return text, sorted(new_sections)
 
 
@@ -272,8 +266,8 @@ def main() -> int:
         existing = json.loads(out.read_text()) if out.exists() else []
         out.write_text(
             json.dumps(
-                existing + [{"recorded_at": datetime.now(timezone.utc).isoformat(),
-                             "runs": records}],
+                existing
+                + [{"recorded_at": datetime.now(timezone.utc).isoformat(), "runs": records}],
                 indent=2,
             )
         )

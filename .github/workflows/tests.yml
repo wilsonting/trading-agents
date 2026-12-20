@@ -7,6 +7,68 @@ on:
   workflow_dispatch:
 
 jobs:
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Format
+        run: uv run ruff format --check .
+
+      - name: Lint
+        run: uv run ruff check .
+
+  pyright:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Type check
+        run: uv run pyright
+
+  # docs/PROCESS.md: each dependency group imports on its own, in a fresh
+  # environment holding nothing else, so an undeclared import fails here.
+  dependency-groups:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Server group
+        run: uv run --isolated --frozen --only-group server python -m scripts.check_imports app
+
+      - name: Context group
+        run: uv run --isolated --frozen --only-group context python -m scripts.check_imports app.edgar_research
+
   pytest:
     runs-on: ubuntu-latest
 
@@ -58,6 +120,12 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --frozen
+
+      # The service database starts empty. Without the schema,
+      # test_filing_status_enum queried a `filing_status` type that did not
+      # exist and failed on every run.
+      - name: Apply migrations
+        run: uv run alembic upgrade head
 
       - name: Run tests
         run: uv run pytest -q -rs

@@ -12,11 +12,6 @@ __pycache__/
 
 # local synced data
 /data
-/eval/results*
-/eval/*cache.json
-/eval/test_set.yaml
-/eval/extraction-results*
-extraction_truth.yaml
 
 # docs/ is tracked except what runs write. Every pipeline run appends to the
 # cost log, so tracking it would leave the tree dirty after every run and mark
@@ -31,3 +26,8 @@ extraction_truth.yaml
 .fundamentals_cache/
 # env backups
 .env.bak-*
+
+# API server pid and log from scripts/server-start.sh
+/.server.pid
+/.server.log
+.coverage
